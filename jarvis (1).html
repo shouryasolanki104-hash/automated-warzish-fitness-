@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis dashboard</title>
+<meta name="claude:search" content="A blue holographic assistant dashboard with a glowing reactor-style core, clock, chat log and spoken replies. Type commands and confirm before a website opens.">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#050a18;--line:#31508f;--glow:#4de8ff;--text:#eaf4ff;--warm:#ffc15e;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 35%,#151f4d,var(--bg) 70%) var(--bg);color:var(--text);font:14px Orbitron,"Segoe UI",sans-serif;min-height:100vh}
+main{width:100%;min-height:100vh;align-content:center;padding:18px 80px;display:grid;gap:18px;grid-template-columns:minmax(220px,1fr) 2fr minmax(260px,1fr)}
+h1{grid-column:1/-1;margin:0;text-align:center;letter-spacing:.3em;color:var(--glow);text-shadow:0 0 14px var(--glow);font-size:28px}
+section{border:1px solid var(--line);border-width:1px 0;padding:12px 4px}
+#time{font-size:44px;color:var(--glow)}
+.core{display:grid;place-items:center}
+svg{width:min(100%,62vh);fill:none;stroke:var(--glow);filter:drop-shadow(0 0 8px var(--glow))}
+.r{transform-origin:center;animation:s 18s linear infinite}
+.b{animation-duration:9s;animation-direction:reverse}
+.talk .r{animation-duration:2s}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.r{animation:none}}
+#log{height:240px;overflow:auto}
+#log p{margin:0 0 8px}
+.me{color:var(--warm);text-align:right}
+.bar{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+[hidden]{display:none!important}
+input{flex:1;min-width:180px}
+input,button,a.btn{font:inherit;color:var(--text);background:#101c3a;border:1px solid var(--line);border-radius:99px;padding:10px 16px;text-decoration:none}
+button,a.btn{cursor:pointer}
+:focus-visible{outline:2px solid var(--warm)}
+details{border:1px solid var(--line);border-radius:40px;padding:16px 20px;margin-bottom:12px;box-shadow:inset 0 0 20px #59e1ff1f}
+summary{cursor:pointer;color:var(--glow);margin-bottom:8px}
+.core{cursor:pointer}
+select{font:inherit;color:var(--text);background:#101c3a;border:1px solid var(--line);border-radius:99px;padding:8px;width:100%}
+details input{width:100%}
+#gear{position:fixed;top:14px;right:14px;width:48px;height:48px;padding:0;font-size:22px;z-index:3}
+#panel{position:fixed;top:72px;right:14px;width:min(320px,calc(100% - 28px));max-height:calc(100% - 90px);overflow:auto;z-index:3;background:#0b1430;border:1px solid var(--line);border-radius:28px;padding:16px 20px}
+#panel input{width:100%}
+@media (max-width:800px){main{padding:80px 14px 14px;grid-template-columns:1fr}.core{order:-1}}
+</style>
+</head>
+<body>
+<button id="gear" aria-label="Settings" title="Settings">⚙️</button>
+<div id="panel" hidden><p>What should I call you?</p><input id="name" aria-label="What should I call you"><p>Jarvis’s voice</p><select id="voice" aria-label="Jarvis voice"></select>
+<p>Brain address</p><input id="url"><p>Brain model</p><input id="model"><p>Brain API key</p><input id="key" type="password">
+<p>Gemini key (for Google research)</p><input id="gkey" type="password"><p>Research model</p><input id="gmodel"><p>ElevenLabs API key</p><input id="ekey" type="password"><p>ElevenLabs voice ID</p><input id="evoice"></div>
+<main>
+<h1>JARVIS</h1>
+<section>
+<div id="time">--:--</div>
+<div id="date"></div>
+<p id="net"></p>
+<p>Try: hello, time, open youtube, open instagram</p>
+</section>
+<div class="core" id="core">
+<div id="state">● Standby</div>
+<svg viewBox="0 0 200 200" aria-label="Jarvis core">
+<circle class="r" cx="100" cy="100" r="92" stroke-width="2" stroke-dasharray="90 20 4 20"/>
+<circle class="r b" cx="100" cy="100" r="78" stroke-width="8" stroke-dasharray="3 7" opacity=".7"/>
+<circle class="r" cx="100" cy="100" r="60" stroke-width="3" stroke-dasharray="120 60"/>
+<circle class="r b" cx="100" cy="100" r="44" stroke-width="1"/>
+<circle cx="100" cy="100" r="26" fill="#8b7bff" opacity=".85"/>
+</svg>
+</div>
+<div>
+<details open><summary>Transcript</summary><div id="log" aria-live="polite"></div></details>
+
+<details open><summary>System</summary><p id="sys"></p><p id="bt">Battery: not available</p><p id="up"></p></details>
+</div>
+<div class="bar" id="ask" hidden>
+<a class="btn" id="yes" target="_blank" rel="noopener">Yes, open it</a>
+<button id="no">No</button>
+</div>
+<div class="bar">
+<button id="attach">📎 File</button><input type="file" id="file" accept=".txt,.csv,.json,.md" hidden>
+<button id="mic">🎤 Speak</button>
+<button id="mute">Voice on</button>
+<button id="clear">Clear chat</button>
+<input id="cmd" placeholder="Type a command" aria-label="Command">
+<button id="send">Send</button>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sites={youtube:'https://youtube.com',instagram:'https://instagram.com',gmail:'https://mail.google.com'};
+function add(t,c){const p=document.createElement('p');p.textContent=t;p.className=c||'';$('log').append(p);$('log').scrollTop=1e6}
+const defaults={url:'https://openrouter.ai/api/v1/chat/completions',model:'openrouter/free',key:'',ekey:'',evoice:'',gkey:'',gmodel:'gemini-2.5-flash-lite'};
+for(const k in defaults){$(k).value=defaults[k];try{$(k).value=localStorage.getItem(k)??defaults[k]}catch(e){}$(k).oninput=()=>{try{localStorage.setItem(k,$(k).value.trim())}catch(e){}}}
+let player;
+let history=[];try{history=JSON.parse(localStorage.getItem('chat'))||[]}catch(e){}
+function remember(role,content){history.push({role,content});history=history.slice(-40);try{localStorage.setItem('chat',JSON.stringify(history))}catch(e){}}
+function talking(on){$('core').classList.toggle('talk',on);$('state').textContent=on?'● Speaking':'● Standby'}
+async function eleven(t){
+  try{
+    const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent($('evoice').value.trim()),{method:'POST',headers:{'xi-api-key':$('ekey').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({text:t,model_id:'eleven_flash_v2_5'})});
+    if(!r.ok){const d=(await r.json().catch(()=>({}))).detail;throw new Error(r.status+': '+(d?.message||d?.status||JSON.stringify(d)||'no reason given'))}
+    if(player)player.pause();
+    player=new Audio(URL.createObjectURL(await r.blob()));
+    player.onplay=()=>talking(true);player.onended=player.onpause=()=>talking(false);
+    await player.play();
+  }catch(e){add('ElevenLabs voice failed ('+e.message+'). Using the normal voice.');local(t)}
+}
+async function think(q){
+  if(!$('key').value.trim()){say('Sir, add your brain API key in Settings.');return}
+  if($('gkey').value.trim()&&/\b(research|search|ncert|doubt)\b/i.test(q)){remember('user',q);research(q);return}
+  $('state').textContent='● Thinking';
+  remember('user',q);
+  try{
+    const r=await fetch($('url').value.trim(),{method:'POST',headers:{Authorization:'Bearer '+$('key').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({max_tokens:800,model:$('model').value.trim(),messages:[{role:'system',content:'You are Jarvis, a helpful personal assistant. Address the user as '+($('name').value||'sir')+'. Understand spelling mistakes without pointing them out. Reply briefly in plain text, but give a fuller, clear answer when asked to research or analyse. If the user asks you to research or search something, or has a school or textbook doubt, even with spelling mistakes, reply with exactly RESEARCH. If the user only wants to open youtube, instagram or gmail, even misspelled, reply with exactly OPEN followed by that name. You cannot control anything else; never claim you did.'},...history.slice(-6)]})});
+    if(!r.ok)throw new Error(r.status);
+    const a=(await r.json()).choices[0].message.content;
+    remember('assistant',a);
+    const m=a.trim().match(/^OPEN (youtube|instagram|gmail)\.?$/i);
+    if(m){const n=m[1].toLowerCase();if(window.open(sites[n],'_blank'))say('Opening '+n+', sir.');else{$('yes').href=sites[n];$('ask').hidden=false;say('Sir, click the button to open '+n+'.')}}
+    else if(/^RESEARCH\.?$/i.test(a.trim()))research(q);
+    else say(a);
+  }catch(e){$('state').textContent='● Standby';say('Sir, my brain did not answer. Error: '+e.message)}
+}
+async function research(q){
+  if(!$('gkey').value.trim()){say('Sir, add the Gemini key in Settings for Google research.');return}
+  $('state').textContent='● Researching';
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent($('gmodel').value.trim())+':generateContent',{method:'POST',headers:{'x-goog-api-key':$('gkey').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({system_instruction:{parts:[{text:'Search Google and answer clearly in simple words. Understand spelling mistakes. For textbook doubts, explain step by step, and say if you could not confirm the newest NCERT book. Use plain text.'}]},contents:[{parts:[{text:q}]}],tools:[{google_search:{}}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(r.status+': '+(j.error?.message||'no reason given'));
+    const c=j.candidates[0],a=c.content.parts.map(p=>p.text||'').join('');
+    remember('assistant',a);say(a);
+    (c.groundingMetadata?.groundingChunks||[]).slice(0,4).forEach(g=>{if(!g.web)return;const l=document.createElement('a');l.href=g.web.uri;l.target='_blank';l.rel='noopener';l.textContent='Source: '+g.web.title;l.style.cssText='display:block;color:var(--glow)';$('log').append(l)});
+    $('log').scrollTop=1e6;
+  }catch(e){$('state').textContent='● Standby';say('Sir, research failed. Error: '+e.message)}
+}
+function say(t){
+  t=t.replace(/(Shourya )?\bsir\b/g,()=>$('name').value.trim()||'sir');
+  add(t);
+  if(muted)return;
+  if($('ekey').value.trim()&&$('evoice').value.trim())eleven(t);else local(t);
+}
+function local(t){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  const v=speechSynthesis.getVoices().find(v=>v.name===$('voice').value)||speechSynthesis.getVoices().find(v=>v.lang==='en-GB');
+  if(v)u.voice=v;
+  u.onstart=()=>{$('core').classList.add('talk');$('state').textContent='● Speaking'};
+  u.onend=u.onerror=()=>{$('core').classList.remove('talk');$('state').textContent='● Standby'};
+  speechSynthesis.speak(u);
+}
+function run(){
+  const raw=$('cmd').value.trim(),c=raw.toLowerCase();
+  if(!c)return;
+  add(raw,'me');$('cmd').value='';$('ask').hidden=true;
+  const site=Object.keys(sites).find(k=>new RegExp('^(hey )?(jarvis[, ]+)?(please |can you )?open (my )?'+(k==='instagram'?'(instagram|insta)':k==='youtube'?'you ?tube':k)+'[.?!]?$').test(c));
+  if(site){$('yes').href=sites[site];$('ask').hidden=false;say('Sir, may I open '+site+'?')}
+  else if(c.includes('im back')||c.includes('i am back')||c.includes('i\'m back'))say('Hey, you are back. What’s on your mind?');
+  else if(/^(what(’|\')?s the )?time(\?)?$|what time is it/.test(c))say('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+  else if(/^(hi|hello|hey)( jarvis)?$/.test(c))say('Hello, Shourya sir.');
+  else think(raw);
+}
+$('gear').onclick=()=>{$('panel').hidden=!$('panel').hidden};
+$('send').onclick=run;
+$('attach').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const data=await f.text();$('file').value='';
+  const q=$('cmd').value.trim()||'Analyse this data and tell me the main points.';
+  $('cmd').value='';add(q+' ('+f.name+')','me');
+  if(data.length>20000)add('The file is long, so only the first part is used.');
+  think(q+'\n\n'+data.slice(0,20000));
+};
+$('cmd').onkeydown=e=>{if(e.key==='Enter')run()};
+$('yes').onclick=()=>{$('ask').hidden=true;say('Opening it, sir.')};
+$('no').onclick=()=>{$('ask').hidden=true;say('Okay, I will not open it.')};
+function tick(){
+  const d=new Date();
+  $('time').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  $('date').textContent=d.toDateString();
+  $('net').textContent=navigator.onLine?'Internet connected':'Internet is off';
+}
+let muted=false;
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Voice off':'Voice on';if(muted){if(window.speechSynthesis)speechSynthesis.cancel();if(player)player.pause()}};
+$('clear').onclick=()=>{$('log').textContent='';history=[];try{localStorage.removeItem('chat')}catch(e){}};
+function listen(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition,no='The microphone does not work here, sir. Please type.';
+  if(!R){say(no);return}
+  const r=new R();r.lang='en-IN';
+  r.onresult=e=>{$('cmd').value=e.results[0][0].transcript.replace(/[.?!]$/,'');run()};
+  r.onerror=e=>say('Microphone problem: '+e.error+', sir.');
+  try{r.start();add('Listening…')}catch(e){say(no)}
+}
+$('mic').onclick=$('core').onclick=listen;
+$('sys').textContent='Processor threads: '+(navigator.hardwareConcurrency||'unknown')+', screen: '+screen.width+' × '+screen.height;
+if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{$('bt').textContent='Battery: '+Math.round(b.level*100)+'%'};f();b.onlevelchange=f}).catch(()=>{});
+const t0=Date.now();
+setInterval(()=>{$('up').textContent='Open for '+Math.round((Date.now()-t0)/1000)+' seconds'},1000);
+$('name').value='Shourya sir';
+try{$('name').value=localStorage.getItem('name')||'Shourya sir'}catch(e){}
+$('name').oninput=()=>{try{localStorage.setItem('name',$('name').value)}catch(e){}};
+function voices(){
+  if(!window.speechSynthesis)return;
+  let saved='';try{saved=localStorage.getItem('voice')||''}catch(e){}
+  $('voice').replaceChildren(new Option('Default',''),...speechSynthesis.getVoices().map(v=>new Option(v.name,v.name)));
+  $('voice').value=saved;
+}
+voices();if(window.speechSynthesis)speechSynthesis.onvoiceschanged=voices;
+$('voice').onchange=()=>{try{localStorage.setItem('voice',$('voice').value)}catch(e){}say('This is my voice, sir.')};
+tick();setInterval(tick,1000);
+for(const m of history.slice(-20))add(m.content,m.role==='user'?'me':'');
+add('Jarvis dashboard ready. Type hello.');
+</script>
+</body>
+</html>
